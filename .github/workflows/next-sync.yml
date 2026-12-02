@@ -1,0 +1,66 @@
+name: Next upstream sync
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: next-upstream-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      LARKSUITE_CLI_NO_UPDATE_NOTIFIER: '1'
+      LARKSUITE_CLI_NO_SKILLS_NOTIFIER: '1'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge upstream main locally
+        run: |
+          git fetch --no-tags https://github.com/larksuite/cli.git +refs/heads/main:refs/remotes/upstream/main
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com merge --no-edit upstream/main
+          git worktree add --detach "$RUNNER_TEMP/upstream" upstream/main
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        with:
+          go-version-file: go.mod
+      - name: Test Next and evaluator
+        run: |
+          go test ./next/...
+          cd evals && go test ./...
+      - name: Build upstream and candidate
+        run: |
+          (cd "$RUNNER_TEMP/upstream" && go build -o "$RUNNER_TEMP/lark-upstream" .)
+          go build -o "$RUNNER_TEMP/lark-next" .
+      - name: Verify raw parity and compact surface coverage
+        working-directory: evals
+        run: |
+          go build -o "$RUNNER_TEMP/feishu-eval" ./cmd/feishu-eval
+          FEISHU_NEXT_RAW=1 "$RUNNER_TEMP/feishu-eval" coverage \
+            --binary "$RUNNER_TEMP/lark-upstream" --candidate "$RUNNER_TEMP/lark-next" \
+            --check-parity --fail-under 100 --json-out "$RUNNER_TEMP/parity.json"
+          jq -e '(.total_leaves > 0) and all(.leaves[]; .candidate_present and .candidate_help_parity and .candidate_error_parity)' "$RUNNER_TEMP/parity.json"
+          "$RUNNER_TEMP/feishu-eval" coverage --binary "$RUNNER_TEMP/lark-next" --fail-under 100
+      - name: Push verified merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
+      - name: Report failed sync
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Upstream sync failed (run $GITHUB_RUN_ID)" \
+            --body "Review the merge, verification, or push failure in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."

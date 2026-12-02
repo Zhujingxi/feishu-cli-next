@@ -7,11 +7,10 @@ package main
 import (
 	"os"
 
-	"github.com/larksuite/cli/cmd"
-
 	_ "github.com/larksuite/cli/extension/credential/env" // activate env credential provider
+	"github.com/larksuite/cli/next"
 )
 
 func main() {
-	os.Exit(cmd.Execute())
+	os.Exit(next.Execute())
 }

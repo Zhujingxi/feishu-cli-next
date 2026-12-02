@@ -1,0 +1,33 @@
+name: Next guardrails
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  boundaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check fork-owned paths
+        shell: bash
+        run: |
+          git fetch --no-tags https://github.com/larksuite/cli.git +refs/heads/main:refs/remotes/upstream/main
+          git diff --no-renames --name-only -z upstream/main...HEAD > "$RUNNER_TEMP/next-paths"
+          while IFS= read -r -d '' file; do
+            if [[ ! "$file" =~ ^(next/.*|evals/.*|main\.go|\.github/workflows/next-[^/]*\.yml)$ ]]; then
+              printf 'Upstream-owned path changed: %q\n' "$file" >&2
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/next-paths"
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        with:
+          go-version-file: go.mod
+      - name: Check all Next imports, including inactive build tags
+        run: go test -count=1 ./next -run '^TestPublicImports$'
