@@ -1,0 +1,6 @@
+# Local live-eval artifacts & secrets (never commit)
+fixtures.local.json
+reports/
+cassettes/
+.lark-next-out/
+/feishu-eval

@@ -1,0 +1,24 @@
+name: codex-sol-low
+timeout_sec: 240
+backend:
+  type: live
+  config_dir: ~/.lark-cli-eval
+  fixtures_path: fixtures.local.json
+  cassette_dir: cassettes
+  record_cassette: true
+  block_static_mutations: true
+  block_external_deletes: true
+targets:
+  - name: upstream
+    binary: ../lark-cli
+    baseline: true
+harnesses:
+  - name: codex
+    type: codex
+    max_turns: 20  # Codex 0.172.0 has no hard turn-limit flag. The runner enforces timeout_sec.
+models:
+  - name: gpt-6.2-sol-low
+    tier: low
+    provider: external
+    model: gpt-6.2-sol
+    reasoning_effort: low

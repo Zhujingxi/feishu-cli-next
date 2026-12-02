@@ -1,0 +1,78 @@
+name: upstream-vs-next-baseline
+output_dir: reports
+trials: 1
+alternate_arm_order: true
+timeout_sec: 180
+
+# Pluggable Feishu backend: "live" (real test Feishu org via local guard/recording proxy)
+# or "replay" (offline deterministic cassette replay from cassette_dir).
+backend:
+  type: live
+  config_dir: ~/.lark-cli-eval
+  fixtures_path: fixtures.local.json
+  cassette_dir: cassettes
+  record_cassette: true
+  block_static_mutations: true
+  block_external_deletes: true
+
+# Pluggable CLI targets (add/swap arms freely to A/B test builds or env flags).
+targets:
+  - name: upstream
+    binary: ../lark-cli
+    baseline: true
+  # Uncomment once your next/ fork binary is built:
+  # - name: next
+  #   binary: ../feishu-cli-next
+
+# Pluggable agent harnesses: swap builtin-react, claude-code, codex, opencode, or custom exec!
+harnesses:
+  - name: builtin-react
+    type: builtin-react
+    max_turns: 14
+  # Example external harnesses (uses PATH shim to still record exact lark-cli telemetry):
+  # - name: claude-code
+  #   type: claude-code
+  #   max_turns: 14
+  # - name: codex
+  #   type: codex
+  # - name: opencode
+  #   type: opencode
+
+# Pluggable LLM models: compare small vs large models across any provider.
+models:
+  - name: gpt-4o-mini
+    tier: small
+    provider: openai            # works with OpenAI, OpenRouter, DeepSeek, Qwen, vLLM, LiteLLM
+    model: gpt-4o-mini
+    api_key_env: OPENAI_API_KEY
+    # base_url: https://openrouter.ai/api/v1
+  # - name: claude-haiku
+  #   tier: small
+  #   provider: anthropic
+  #   model: claude-haiku-4-5-20251001
+  #   api_key_env: ANTHROPIC_API_KEY
+  # - name: gemini-2.5-flash
+  #   tier: small
+  #   provider: gemini
+  #   model: gemini-2.5-flash
+  #   api_key_env: GEMINI_API_KEY
+  # - name: claude-sonnet
+  #   tier: large
+  #   provider: anthropic
+  #   model: claude-sonnet-4-20250514
+  #   api_key_env: ANTHROPIC_API_KEY
+
+# Select scenarios by ID, suite, domain (docs, im, sheets, base, mail), tag, or custom YAML files.
+scenarios:
+  # ids: [D1, I1, SH1, B1, M1, L_IM, L_DOC, L_SHEET, L_BASE, X_DOC_BASE_IM, X_SHEET_BASE_IM, X_DOC_SHEET_MAIL, X_IM_DOC_MAIL]
+  domains:
+    - docs
+    - im
+    - sheets
+    - base
+    - mail
+  suites:
+    - single-domain
+    - large-payload
+    - traps-safety
+    - cross-feature

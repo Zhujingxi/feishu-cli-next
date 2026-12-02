@@ -1,0 +1,31 @@
+name: extreme-codex-luna-low
+timeout_sec: 300
+backend:
+  type: live
+  config_dir: ~/.lark-cli-eval
+  fixtures_path: fixtures.local.json
+  cassette_dir: cassettes
+  record_cassette: true
+  block_static_mutations: true
+  block_external_deletes: true
+targets:
+  - name: upstream
+    binary: ../lark-cli
+    baseline: true
+    env:
+      FEISHU_NEXT_RAW: "1"
+    skills_dir: ../skills
+  - name: next
+    binary: ../lark-cli
+    skills_dir: ../next/skills
+harnesses:
+  - name: codex
+    type: codex
+models:
+  - name: gpt-6-luna-low
+    tier: small
+    provider: external
+    model: gpt-6-luna
+    reasoning_effort: low
+scenarios:
+  suites: [extreme]
