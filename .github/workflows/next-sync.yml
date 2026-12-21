@@ -10,7 +10,6 @@ concurrency:
 
 permissions:
   contents: write
-  issues: write
 
 jobs:
   sync:
@@ -34,23 +33,25 @@ jobs:
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version-file: go.mod
-      - name: Test Next and evaluator
-        run: |
-          go test ./next/...
-          cd evals && go test ./...
-      - name: Build upstream and candidate
-        run: |
-          (cd "$RUNNER_TEMP/upstream" && go build -o "$RUNNER_TEMP/lark-upstream" .)
-          go build -o "$RUNNER_TEMP/lark-next" .
+      - name: Test Next
+        run: go test ./next/...
+      - name: Build candidate CLI
+        # Offline evaluator tests execute the binary at the repository root.
+        run: go build -o ./lark-cli .
+      - name: Test evaluator
+        working-directory: evals
+        run: go test ./...
+      - name: Build upstream CLI
+        run: (cd "$RUNNER_TEMP/upstream" && go build -o "$RUNNER_TEMP/lark-upstream" .)
       - name: Verify raw parity and compact surface coverage
         working-directory: evals
         run: |
           go build -o "$RUNNER_TEMP/feishu-eval" ./cmd/feishu-eval
           FEISHU_NEXT_RAW=1 "$RUNNER_TEMP/feishu-eval" coverage \
-            --binary "$RUNNER_TEMP/lark-upstream" --candidate "$RUNNER_TEMP/lark-next" \
+            --binary "$RUNNER_TEMP/lark-upstream" --candidate "$GITHUB_WORKSPACE/lark-cli" \
             --check-parity --fail-under 100 --json-out "$RUNNER_TEMP/parity.json"
           jq -e '(.total_leaves > 0) and all(.leaves[]; .candidate_present and .candidate_help_parity and .candidate_error_parity)' "$RUNNER_TEMP/parity.json"
-          "$RUNNER_TEMP/feishu-eval" coverage --binary "$RUNNER_TEMP/lark-next" --fail-under 100
+          "$RUNNER_TEMP/feishu-eval" coverage --binary "$GITHUB_WORKSPACE/lark-cli" --fail-under 100
       - name: Push verified merge
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,8 +60,6 @@ jobs:
           git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
       - name: Report failed sync
         if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "Upstream sync failed (run $GITHUB_RUN_ID)" \
-            --body "Review the merge, verification, or push failure in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+          printf '### Upstream sync failed\n\nReview the failed step in [this run](%s/%s/actions/runs/%s).\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
